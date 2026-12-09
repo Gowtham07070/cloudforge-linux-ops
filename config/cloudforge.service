@@ -1,0 +1,27 @@
+[Unit]
+Description=CloudForge Express Application
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cloudforge
+Group=cloudforge
+WorkingDirectory=/opt/cloudforge/current
+EnvironmentFile=/etc/cloudforge/cloudforge.env
+ExecStart=/usr/bin/node /opt/cloudforge/current/app/server.js
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

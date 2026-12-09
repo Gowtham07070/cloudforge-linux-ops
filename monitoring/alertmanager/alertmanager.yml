@@ -1,0 +1,14 @@
+route:
+  receiver: local-log
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+
+receivers:
+  # The local logger prints alerts to your terminal: python3 monitoring/alert-logger.py
+  # Swap in email, Slack or Telegram receivers for real notifications.
+  - name: local-log
+    webhook_configs:
+      - url: http://127.0.0.1:5001/
+        send_resolved: true

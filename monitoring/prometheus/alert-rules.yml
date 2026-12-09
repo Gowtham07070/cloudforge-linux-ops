@@ -1,0 +1,58 @@
+groups:
+  - name: cloudforge-app
+    rules:
+      - alert: CloudForgeDown
+        expr: up{job="cloudforge"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CloudForge is not answering metrics scrapes"
+          description: "Prometheus could not scrape {{ $labels.instance }} for over a minute. See docs/RUNBOOK.md#cloudforgedown"
+
+      - alert: HealthProbeFailing
+        expr: probe_success{job="blackbox-health"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The /health endpoint is failing"
+          description: "The black-box probe of {{ $labels.instance }} has failed for over a minute. See docs/RUNBOOK.md#healthprobefailing"
+
+  - name: cloudforge-host
+    rules:
+      - alert: HighCPU
+        expr: 100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU usage above 85% for 10 minutes"
+          description: "Current usage is {{ $value | printf \"%.0f\" }}%. See docs/RUNBOOK.md#highcpu"
+
+      - alert: HighMemory
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memory usage above 90% for 10 minutes"
+          description: "Current usage is {{ $value | printf \"%.0f\" }}%. See docs/RUNBOOK.md#highmemory"
+
+      - alert: DiskSpaceLow
+        expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|vfat|ramfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|vfat|ramfs"} * 100 < 15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Less than 15% disk space free on {{ $labels.mountpoint }}"
+          description: "Only {{ $value | printf \"%.0f\" }}% is free. See docs/RUNBOOK.md#diskspacelow"
+
+      - alert: DiskWillFillWithin24h
+        expr: predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|vfat|ramfs"}[6h], 24 * 3600) < 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.mountpoint }} is on track to fill up within 24 hours"
+          description: "Based on the last 6 hours of growth. See docs/RUNBOOK.md#diskwillfillwithin24h"

@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    name: Scripts lint and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ShellCheck
+        run: shellcheck -x -S warning scripts/*.sh tests/*.sh
+
+      - name: Deploy, rollback and backup tests
+        run: ./tests/test_deploy.sh
+
+      - name: Failure drill tests
+        run: ./tests/test_failure_drill.sh
+
+      - name: Alert logger test
+        run: ./tests/test_alert_logger.sh
+
+  monitoring-config:
+    name: Monitoring configuration
+    runs-on: ubuntu-latest
+    env:
+      GRAFANA_ADMIN_PASSWORD: ci-only-not-a-real-password
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prometheus config and rules (promtool)
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v2.55.1 check config /etc/prometheus/prometheus.yml
+
+      - name: Alertmanager config (amtool)
+        run: |
+          docker run --rm --entrypoint amtool \
+            -v "$PWD/monitoring/alertmanager:/etc/alertmanager:ro" \
+            prom/alertmanager:v0.27.0 check-config /etc/alertmanager/alertmanager.yml
+
+      - name: Compose file
+        run: docker compose -f monitoring/docker-compose.yml config --quiet
+
+      - name: Grafana dashboard is valid JSON
+        run: python3 -m json.tool monitoring/grafana/dashboards/cloudforge.json > /dev/null
+
+  app:
+    name: App tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Smoke test
+        run: |
+          PORT=3000 HOST=127.0.0.1 node app/server.js &
+          sleep 2
+          curl -fsS http://127.0.0.1:3000/health
+          curl -fsS http://127.0.0.1:3000/metrics | grep cloudforge_http_requests_total
